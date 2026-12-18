@@ -1,0 +1,38 @@
+# VS Code e extensões (ex.: mssql / conexões locais)
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+*.sqlproj.user
+
+# SQL Server / backups / logs locais
+*.bak
+*.trn
+*.mdf
+*.ldf
+*.ndf
+*.dacpac
+*.log
+
+# Ambiente e segredos (futuro backend / API)
+.env
+.env.*
+!.env.example
+secrets/
+
+# Dependências e builds (caso evolua para Node.js / Python / .NET)
+node_modules/
+dist/
+build/
+__pycache__/
+*.pyc
+.venv/
+venv/
+bin/
+obj/
+
+# Arquivos temporários e sistemas operacionais
+.DS_Store
+Thumbs.db
+*.tmp
+*.swp
+*~

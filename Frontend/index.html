@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MNK — Mogiana Bora Kaqui</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+</head>
+<body>
+
+  <div id="app">
+    <header class="topbar">
+      <a href="#" class="brand">
+        <span class="brand-mark">MNK</span>
+        <span class="brand-dot"></span>
+      </a>
+
+      <nav class="nav-links">
+        <a href="#cliente">Cliente</a>
+        <a href="#montar">Montar Pizza</a>
+        <a href="#bebidas">Bebidas</a>
+        <a href="#pedido" class="nav-pill">
+          Pedido <span class="badge">{{ totalItens }}</span>
+        </a>
+      </nav>
+    </header>
+
+    <section class="hero">
+      <div class="hero-inner">
+        <span class="hero-kicker">MNK • MOGIANA BORA KAQUI</span>
+        <h1>Pizza feita na hora, <span>do seu jeito</span></h1>
+        <p>Monte sua pizza meio a meio, escolha sua bebida gelada e calcule o frete na hora pelo CEP.</p>
+        <div class="hero-actions">
+          <a href="#montar" class="btn btn-orange">Montar Pizza</a>
+          <a href="#pedido" class="btn btn-ghost">Ver Pedido</a>
+        </div>
+      </div>
+    </section>
+
+    <main class="container">
+      <!-- 1. Área do Cliente / Cadastro -->
+      <section id="cliente" class="panel">
+        <div class="panel-header">
+          <h2>Área do Cliente</h2>
+          <p>Cadastre-se ou entre para vincular seu pedido e endereço de entrega.</p>
+        </div>
+
+        <form @submit.prevent="salvarCliente" class="form-grid" v-if="!clienteLogado">
+          <div class="form-group">
+            <label>Nome completo</label>
+            <input type="text" v-model="cliente.nome" placeholder="Ex: João Silva" required>
+          </div>
+          <div class="form-group">
+            <label>E-mail</label>
+            <input type="email" v-model="cliente.email" placeholder="joao@email.com" required>
+          </div>
+          <div class="form-group">
+            <label>WhatsApp / Telefone</label>
+            <input type="tel" v-model="cliente.telefone" placeholder="(11) 99999-0000" required>
+          </div>
+          <div class="form-group form-actions">
+            <button type="submit" class="btn btn-green">Salvar Cliente</button>
+          </div>
+        </form>
+
+        <div v-else class="cliente-ativo">
+          <div>
+            <strong>{{ cliente.nome }}</strong>
+            <span>{{ cliente.email }} • {{ cliente.telefone }}</span>
+          </div>
+          <button class="btn btn-ghost btn-sm-inline" @click="clienteLogado = false">Editar dados</button>
+        </div>
+      </section>
+
+      <!-- 2. Montar Pizza -->
+      <section id="montar" class="panel">
+        <div class="panel-header">
+          <h2>Monte sua Pizza</h2>
+          <p>Escolha o tamanho, 1 ou 2 sabores e a borda. Em pizzas meio a meio, vale o maior sabor.</p>
+        </div>
+
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Tamanho</label>
+            <select v-model="novaPizza.tamanho">
+              <option value="BROTO">Broto</option>
+              <option value="MEDIA">Média</option>
+              <option value="GRANDE">Grande</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label>Sabor 1</label>
+            <select v-model.number="novaPizza.sabor1Id">
+              <option v-for="sabor in sabores" :key="sabor.id" :value="sabor.id">
+                {{ sabor.nome }} — R$ {{ precoSabor(sabor, novaPizza.tamanho).toFixed(2) }}
+              </option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label>Sabor 2 (meio a meio)</label>
+            <select v-model="novaPizza.sabor2Id">
+              <option :value="null">Pizza inteira (1 sabor)</option>
+              <option v-for="sabor in sabores" :key="sabor.id" :value="sabor.id">
+                {{ sabor.nome }} — R$ {{ precoSabor(sabor, novaPizza.tamanho).toFixed(2) }}
+              </option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label>Borda recheada</label>
+            <select v-model="novaPizza.borda">
+              <option v-for="b in bordas" :key="b.nome" :value="b.nome">
+                {{ b.nome }} {{ b.adicional > 0 ? `(+ R$ ${b.adicional.toFixed(2)})` : '' }}
+              </option>
+            </select>
+          </div>
+        </div>
+
+        <div class="panel-footer">
+          <div class="preco-preview">
+            <span>Valor da pizza</span>
+            <strong>R$ {{ precoPizzaAtual.toFixed(2) }}</strong>
+          </div>
+          <div class="footer-btns">
+            <button v-if="editandoItemId" class="btn btn-ghost" @click="cancelarEdicao">
+              Cancelar
+            </button>
+            <button class="btn btn-orange" @click="adicionarPizza">
+              {{ editandoItemId ? 'Salvar Alteração' : 'Adicionar Pizza' }}
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Bebidas -->
+      <section id="bebidas" class="panel">
+        <div class="panel-header">
+          <h2>Bebidas</h2>
+          <p>Refrigerantes em lata, garrafa 2L e cervejas para acompanhar.</p>
+        </div>
+
+        <div class="filtro-bebidas" style="display: flex; gap: 0.6rem; flex-wrap: wrap; margin-bottom: 1.2rem;">
+          <button
+            v-for="cat in categoriasBebida"
+            :key="cat.valor"
+            class="btn btn-sm-inline"
+            :class="filtroCategoria === cat.valor ? 'btn-orange' : 'btn-ghost'"
+            @click="filtroCategoria = cat.valor"
+          >
+            {{ cat.label }}
+          </button>
+        </div>
+
+        <div class="grid-bebidas">
+          <div class="card-bebida" v-for="bebida in bebidasFiltradas" :key="bebida.id">
+            <span class="tag">{{ labelCategoria(bebida.categoria) }}</span>
+            <h3>{{ bebida.nome }}</h3>
+            <p class="volume">{{ bebida.volume }}</p>
+            <p class="preco">R$ {{ bebida.preco.toFixed(2) }}</p>
+            <button class="btn btn-green btn-sm" @click="adicionarBebida(bebida)">
+              Adicionar
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Meu Pedido (CRUD + Frete por CEP) -->
+      <section id="pedido" class="panel">
+        <div class="panel-header">
+          <h2>Meu Pedido</h2>
+          <p>Adicione, edite quantidades ou pizzas, calcule o frete pelo CEP e gerencie seu pedido.</p>
+        </div>
+
+        <div v-if="itensPedido.length === 0" class="vazio">
+          Nenhum item no pedido ainda. Monte uma pizza ou escolha uma bebida acima.
+        </div>
+
+        <div v-else>
+          <div class="lista-itens">
+            <div class="item-row" v-for="item in itensPedido" :key="item.id">
+              <div class="item-info">
+                <strong>{{ item.titulo }}</strong>
+                <small>{{ item.detalhes }}</small>
+              </div>
+
+              <div class="item-controls">
+                <div class="qtd-box">
+                  <button @click="alterarQuantidade(item, -1)">-</button>
+                  <span>{{ item.quantidade }}</span>
+                  <button @click="alterarQuantidade(item, 1)">+</button>
+                </div>
+                <span class="item-subtotal">R$ {{ (item.quantidade * item.precoUnitario).toFixed(2) }}</span>
+                <button v-if="item.tipo === 'PIZZA'" class="btn-icon edit" @click="editarPizza(item)">
+                  Editar
+                </button>
+                <button class="btn-icon delete" @click="excluirItem(item.id)">
+                  Excluir
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="frete-box">
+            <div class="form-group">
+              <label>CEP de entrega (ex: 08970100, 08710000, 08810000)</label>
+              <div class="cep-input">
+                <input
+                  type="text"
+                  v-model="entrega.cep"
+                  maxlength="9"
+                  placeholder="Digite o CEP"
+                  @keyup.enter="calcularFrete"
+                >
+                <button class="btn btn-orange" @click="calcularFrete">Calcular</button>
+              </div>
+              <small v-if="mensagemFrete" :class="entrega.freteValido ? 'msg-ok' : 'msg-erro'">
+                {{ mensagemFrete }}
+              </small>
+            </div>
+
+            <div class="form-group">
+              <label>Endereço de entrega</label>
+              <input type="text" v-model="entrega.endereco" placeholder="Rua, número e bairro">
+            </div>
+          </div>
+
+          <div class="resumo">
+            <div class="resumo-linha">
+              <span>Subtotal dos itens</span>
+              <span>R$ {{ subtotalItens.toFixed(2) }}</span>
+            </div>
+            <div class="resumo-linha">
+              <span>Frete {{ entrega.regiao ? `(${entrega.regiao})` : '' }}</span>
+              <span>R$ {{ entrega.valorFrete.toFixed(2) }}</span>
+            </div>
+            <div class="resumo-linha total">
+              <span>Total</span>
+              <span>R$ {{ totalGeral.toFixed(2) }}</span>
+            </div>
+          </div>
+
+          <div class="acoes-finais">
+            <button class="btn btn-outline-danger" @click="excluirPedido">Limpar Rascunho</button>
+            <button class="btn btn-green" @click="finalizarPedido">Confirmar Pedido</button>
+          </div>
+
+          <p v-if="mensagemPedido" class="msg-sucesso">{{ mensagemPedido }}</p>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <p><strong>MNK — Mogiana Bora Kaqui</strong></p>
+      <p>&copy; {{ anoAtual }} Todos os direitos reservados.</p>
+    </footer>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
